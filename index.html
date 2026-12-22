@@ -49,6 +49,7 @@
           <div id="jar-body" class="jar-body"></div>
         </div>
         <p class="hint">แตะที่ดาวเพื่ออ่านความสำเร็จของวันนั้น</p>
+        <button type="button" id="random-star" class="btn">✨ สุ่มหยิบดาวใจฟูมาอ่าน</button>
         <button type="button" id="jar-current" class="btn" hidden>กลับไปโหลปัจจุบัน</button>
       </div>
       <div id="shelf-card" class="card" hidden>
@@ -94,6 +95,9 @@
     <button type="button" data-page="jar"><span>🫙</span>โหลดาว</button>
     <button type="button" data-page="summary"><span>🌈</span>สัปดาห์นี้</button>
   </nav>
+
+  <!-- ข้อความชมสั้น ๆ ตอนดาวถึงก้นโหล แตะเพื่อปิดได้ -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- กล่องข้อความเด้ง ใช้ร่วมกันทั้งแอป -->
   <div id="modal" class="modal" hidden>

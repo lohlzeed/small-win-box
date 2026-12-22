@@ -50,6 +50,11 @@ function playCheer() {
   }
 }
 
+// สั่นเบา ๆ 30 มิลลิวินาที เฉพาะเครื่องที่รองรับ และเมื่อเปิดเสียงอยู่
+function buzz() {
+  if (soundOn && navigator.vibrate) navigator.vibrate(30);
+}
+
 // ---------- ปุ่มลำโพง เปิด/ปิดเสียง ----------
 const soundButton = document.getElementById('sound-toggle');
 

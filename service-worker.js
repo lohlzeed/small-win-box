@@ -1,7 +1,7 @@
 // Service Worker: เก็บไฟล์แอปไว้ในเครื่อง เพื่อให้เปิดได้แม้ไม่มีอินเทอร์เน็ต
 // ถ้าเพิ่มไฟล์ใหม่ ให้ใส่ชื่อใน APP_FILES และเปลี่ยนเลขเวอร์ชันของ CACHE_NAME
 const CACHE_PREFIX = 'small-win-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&display=swap';
 
 const APP_FILES = [

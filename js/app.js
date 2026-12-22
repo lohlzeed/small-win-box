@@ -2,6 +2,9 @@
 let selectedCategory = null;
 let viewJarIndex = null; // null = ดูโหลล่าสุด
 let messageTimer = null;
+let toastTimer = null;
+let pickedStarId = null; // ดาวที่สุ่มหยิบครั้งล่าสุด
+const LANDING_TIME = 700; // มิลลิวินาทีที่ดาวถึงก้นโหล (ตรงกับเสียงกระดิ่ง)
 
 const textBox = document.getElementById('win-text');
 const hint = document.getElementById('form-hint');
@@ -10,6 +13,7 @@ const modal = document.getElementById('modal');
 // ---------- สลับหน้า: ซ่อนทุกหน้า แล้วแสดงหน้าที่เลือก ----------
 function showPage(name) {
   clearTimeout(messageTimer);
+  hideToast();
   document.querySelectorAll('.page').forEach((page) => {
     page.hidden = page.id !== `page-${name}`;
   });
@@ -62,25 +66,115 @@ function closeModal() {
   modal.hidden = true;
 }
 
-// อ่านดาว 1 ดวง และลบได้ (ต้องกด 2 ครั้ง กันกดพลาด)
+// อ่านดาว 1 ดวง พร้อมปุ่มแก้ไขและลบ
 function openWin(win) {
   const category = CATEGORIES[win.category];
-  let confirmed = false;
-  const remove = makeButton('ลบดาวดวงนี้', () => {
-    if (!confirmed) {
-      confirmed = true;
-      remove.textContent = 'กดอีกครั้งเพื่อลบจริง';
-      return;
-    }
-    deleteWin(win.id);
-    closeModal();
-    refreshJar();
-  });
   openModal(
     `${category.icon} ${category.name}`,
     [makeElement('p', win.text), makeElement('p', thaiDate(win.date))],
-    [remove, makeButton('ปิด', closeModal)]
+    [
+      makeButton('✏️ แก้ไขข้อความ', () => editWin(win)),
+      makeButton('🗑️ ลบดาวดวงนี้', () => confirmDelete(win)),
+      makeButton('ปิด', closeModal)
+    ]
   );
+}
+
+function editWin(win) {
+  const input = document.createElement('textarea');
+  input.rows = 3;
+  input.maxLength = 80;
+  input.value = win.text;
+  input.setAttribute('aria-label', 'ข้อความของดาว');
+  const warning = makeElement('p', '');
+  warning.className = 'hint';
+
+  const save = makeButton('บันทึกการแก้ไข', () => {
+    const text = input.value.trim();
+    if (!text) {
+      warning.textContent = 'เขียนอะไรสักนิดนะ';
+      return;
+    }
+    if (!updateWin(win.id, text)) {
+      warning.textContent = 'เครื่องนี้บันทึกไม่ได้ ลองใหม่อีกครั้งนะ';
+      return;
+    }
+    refreshJar();
+    openWin({ ...win, text });
+  });
+
+  openModal('แก้ไขดาวดวงนี้', [input, warning], [save, makeButton('ยกเลิก', () => openWin(win))]);
+  input.focus();
+}
+
+// ถามยืนยันก่อนลบ กันกดพลาด
+function confirmDelete(win) {
+  openModal(
+    'ลบดาวดวงนี้ใช่ไหม?',
+    [makeElement('p', `“${win.text}”`), makeElement('p', 'ลบแล้วจะเอากลับมาไม่ได้นะ')],
+    [
+      makeButton('ลบเลย', () => {
+        deleteWin(win.id);
+        closeModal();
+        refreshJar();
+      }),
+      makeButton('เก็บไว้ก่อน', () => openWin(win))
+    ]
+  );
+}
+
+// ---------- สุ่มหยิบดาวมาอ่าน ----------
+function pickRandomStar() {
+  const wins = loadWins();
+  if (!wins.length) {
+    openModal(
+      'โหลยังรอดาวดวงแรกอยู่ 🫙',
+      [makeElement('p', 'วันนี้มีเรื่องเล็ก ๆ อะไรไหม แค่ลุกจากเตียงได้ก็นับนะ')],
+      [
+        makeButton('⭐ ไปหย่อนดาวดวงแรก', () => {
+          closeModal();
+          showPage('record');
+        }),
+        makeButton('ไว้ก่อน', closeModal)
+      ]
+    );
+    return;
+  }
+
+  // สุ่มจากดาวทุกโหล โดยพยายามไม่ให้ได้ดวงเดิมติดกัน
+  const others = wins.filter((w) => w.id !== pickedStarId);
+  const choices = others.length ? others : wins;
+  const win = choices[Math.floor(Math.random() * choices.length)];
+  pickedStarId = win.id;
+
+  const category = CATEGORIES[win.category];
+  const card = document.createElement('div');
+  card.className = 'star-card';
+  card.style.setProperty('--color', category.color);
+  const icon = makeElement('span', category.icon);
+  icon.className = 'icon';
+  const text = makeElement('blockquote', `“${win.text}”`);
+  card.append(icon, text, makeElement('p', `${category.name} · ${thaiDate(win.date)}`));
+
+  const buttons = [makeButton('เก็บกลับลงโหล 💛', closeModal)];
+  if (wins.length > 1) buttons.unshift(makeButton('✨ หยิบอีกดวง', pickRandomStar));
+  openModal('ดาวใจฟูของเรา', [card], buttons);
+}
+
+// ---------- ข้อความชม (Toast) ----------
+function showToast(message) {
+  const toast = document.getElementById('toast');
+  toast.textContent = `⭐ ${message}`;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 6000); // หายเองใน 6 วินาที
+}
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  const toast = document.getElementById('toast');
+  toast.classList.remove('show');
+  toast.textContent = '';
 }
 
 function openHelp() {
@@ -155,14 +249,11 @@ document.getElementById('win-form').addEventListener('submit', (event) => {
   showPage('jar');
   refreshJar(win.id);
 
-  // รอให้ดาวหล่นเสร็จก่อน แล้วค่อยแสดงคำชม
+  // พอดาวถึงก้นโหล ให้สั่นเบา ๆ และแสดงคำชม
   messageTimer = setTimeout(() => {
-    openModal(
-      'ได้ดาวเพิ่มอีกดวง ⭐',
-      [makeElement('p', randomMessage(win.category))],
-      [makeButton('ยิ้มรับ 😊', closeModal)]
-    );
-  }, 1100);
+    buzz();
+    showToast(randomMessage(win.category));
+  }, LANDING_TIME);
 });
 
 // ---------- ผูกปุ่มต่าง ๆ ----------
@@ -176,10 +267,13 @@ document.getElementById('jar-current').addEventListener('click', () => {
   viewJarIndex = null;
   refreshJar();
 });
+document.getElementById('random-star').addEventListener('click', pickRandomStar);
+document.getElementById('toast').addEventListener('click', hideToast);
 document.getElementById('memory-again').addEventListener('click', showMemory);
 document.getElementById('help-open').addEventListener('click', openHelp);
 modal.addEventListener('click', (event) => {
-  if (event.target === modal) closeModal(); // แตะพื้นหลังเพื่อปิด
+  // แตะพื้นหลังเพื่อปิด (ยกเว้นตอนกำลังแก้ไข ข้อความจะได้ไม่หาย)
+  if (event.target === modal && !modal.querySelector('textarea')) closeModal();
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeModal();

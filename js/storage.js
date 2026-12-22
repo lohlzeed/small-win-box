@@ -37,6 +37,11 @@ function addWin(category, text) {
   return saveWins(wins) ? win : null;
 }
 
+// แก้ข้อความของดาวดวงเดิม (หมวดและวันที่ไม่เปลี่ยน)
+function updateWin(id, text) {
+  return saveWins(loadWins().map((w) => (w.id === id ? { ...w, text } : w)));
+}
+
 function deleteWin(id) {
   return saveWins(loadWins().filter((w) => w.id !== id));
 }

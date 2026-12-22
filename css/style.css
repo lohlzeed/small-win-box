@@ -214,6 +214,39 @@ blockquote { text-align: center; font-size: 1.1rem; overflow-wrap: anywhere; }
   color: var(--soft-brown);
 }
 
+/* ---------- ข้อความชม (Toast) ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top)); /* อยู่ด้านบน จะได้ไม่บังดาวที่ก้นโหล */
+  width: min(calc(100% - 32px), 420px);
+  padding: 14px 18px;
+  border: 3px solid var(--peach);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 8px 24px rgba(91, 64, 51, 0.2);
+  text-align: center;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  z-index: 8;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -16px);
+  transition: opacity 0.25s, transform 0.25s, visibility 0.25s;
+}
+.toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+/* การ์ดดาวที่สุ่มหยิบมา */
+.star-card {
+  padding: 18px 14px;
+  margin-bottom: 4px;
+  border-radius: 20px;
+  background: var(--color);
+}
+.star-card .icon { display: block; font-size: 2.4rem; }
+.star-card blockquote { margin: 6px 0 10px; font-weight: 600; }
+.star-card p { margin: 0; font-size: 0.85rem; }
+
 /* ---------- เมนูด้านล่าง ---------- */
 .bottom-nav {
   position: fixed;
@@ -276,4 +309,5 @@ blockquote { text-align: center; font-size: 1.1rem; overflow-wrap: anywhere; }
 /* คนที่ตั้งค่าลดการเคลื่อนไหวในเครื่อง จะไม่เห็นแอนิเมชัน */
 @media (prefers-reduced-motion: reduce) {
   .star.falling, .modal-box { animation: none; }
+  .toast { transition: none; }
 }
