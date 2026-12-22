@@ -147,6 +147,7 @@ document.getElementById('win-form').addEventListener('submit', (event) => {
     return;
   }
 
+  playCheer(); // เสียงชื่นชม (อยู่ใน sound.js)
   textBox.value = '';
   hint.textContent = '';
   textBox.blur(); // เก็บแป้นพิมพ์มือถือ จะได้เห็นดาวหล่น
