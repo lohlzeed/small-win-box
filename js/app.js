@@ -177,6 +177,44 @@ function hideToast() {
   toast.textContent = '';
 }
 
+// ---------- แชร์แอป ----------
+const APP_URL = 'https://lohlzeed.github.io/small-win-box/';
+
+// คัดลอกข้อความ ถ้าเบราว์เซอร์ไม่มี Clipboard API จะใช้วิธีเดิมแทน
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (error) {
+    const box = document.createElement('textarea');
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    const copied = document.execCommand('copy');
+    box.remove();
+    return copied;
+  }
+}
+
+function openShare() {
+  const image = document.createElement('img');
+  image.src = 'assets/github-pages-qr.png';
+  image.alt = 'QR Code สำหรับเปิดแอปโหลดาวใจฟู';
+  image.className = 'share-qr';
+  const link = makeElement('p', APP_URL);
+  link.className = 'share-link';
+  const status = makeElement('p', '');
+  status.className = 'hint';
+  status.setAttribute('role', 'status');
+
+  const copy = makeButton('🔗 คัดลอกลิงก์', async () => {
+    status.textContent = (await copyText(APP_URL))
+      ? 'คัดลอกแล้ว ส่งให้เพื่อนได้เลย 💛'
+      : 'คัดลอกไม่ได้ ลองกดค้างที่ลิงก์แล้วคัดลอกเองนะ';
+  });
+  openModal('ชวนเพื่อนมาเก็บดาว', [image, link, status], [copy, makeButton('ปิด', closeModal)]);
+}
+
 function openHelp() {
   const phone = document.createElement('p');
   const link = makeElement('a', 'สายด่วนสุขภาพจิต 1323');
@@ -271,6 +309,7 @@ document.getElementById('random-star').addEventListener('click', pickRandomStar)
 document.getElementById('toast').addEventListener('click', hideToast);
 document.getElementById('memory-again').addEventListener('click', showMemory);
 document.getElementById('help-open').addEventListener('click', openHelp);
+document.getElementById('share-button').addEventListener('click', openShare);
 modal.addEventListener('click', (event) => {
   // แตะพื้นหลังเพื่อปิด (ยกเว้นตอนกำลังแก้ไข ข้อความจะได้ไม่หาย)
   if (event.target === modal && !modal.querySelector('textarea')) closeModal();
