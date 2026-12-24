@@ -1,7 +1,7 @@
 // Service Worker: เก็บไฟล์แอปไว้ในเครื่อง เพื่อให้เปิดได้แม้ไม่มีอินเทอร์เน็ต
 // ถ้าเพิ่มไฟล์ใหม่ ให้ใส่ชื่อใน APP_FILES และเปลี่ยนเลขเวอร์ชันของ CACHE_NAME
 const CACHE_PREFIX = 'small-win-';
-const CACHE_NAME = `${CACHE_PREFIX}v5`;
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&display=swap';
 
 const APP_FILES = [
@@ -11,6 +11,7 @@ const APP_FILES = [
   './css/style.css',
   './js/messages.js',
   './js/storage.js',
+  './js/cheer-audio.js',
   './js/sound.js',
   './js/jar.js',
   './js/summary.js',
@@ -20,7 +21,49 @@ const APP_FILES = [
   './assets/star.svg',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/github-pages-qr.png'
+  './assets/github-pages-qr.png',
+  // เสียงคำชม: เริ่ม
+  './assets/audio/study-01-d0cae8.mp3',
+  './assets/audio/study-02-034f76.mp3',
+  './assets/audio/study-03-cdc4d9.mp3',
+  './assets/audio/study-04-f2478a.mp3',
+  './assets/audio/study-05-c8641b.mp3',
+  './assets/audio/study-06-b45d61.mp3',
+  './assets/audio/study-07-d68428.mp3',
+  './assets/audio/study-08-9153a1.mp3',
+  './assets/audio/study-09-d78300.mp3',
+  './assets/audio/study-10-c2fc74.mp3',
+  './assets/audio/self-01-4a3144.mp3',
+  './assets/audio/self-02-2915e0.mp3',
+  './assets/audio/self-03-80823c.mp3',
+  './assets/audio/self-04-87f0f2.mp3',
+  './assets/audio/self-05-9d052b.mp3',
+  './assets/audio/self-06-78e557.mp3',
+  './assets/audio/self-07-2b460a.mp3',
+  './assets/audio/self-08-807022.mp3',
+  './assets/audio/self-09-8e028a.mp3',
+  './assets/audio/self-10-31b1cd.mp3',
+  './assets/audio/kind-01-3451bf.mp3',
+  './assets/audio/kind-02-121179.mp3',
+  './assets/audio/kind-03-805be7.mp3',
+  './assets/audio/kind-04-4d357c.mp3',
+  './assets/audio/kind-05-a67b09.mp3',
+  './assets/audio/kind-06-885742.mp3',
+  './assets/audio/kind-07-db23fa.mp3',
+  './assets/audio/kind-08-fb77a1.mp3',
+  './assets/audio/kind-09-12bd9e.mp3',
+  './assets/audio/kind-10-003ff7.mp3',
+  './assets/audio/rest-01-803c38.mp3',
+  './assets/audio/rest-02-e6b6f3.mp3',
+  './assets/audio/rest-03-93770b.mp3',
+  './assets/audio/rest-04-858598.mp3',
+  './assets/audio/rest-05-f6429b.mp3',
+  './assets/audio/rest-06-d1b0f6.mp3',
+  './assets/audio/rest-07-d56393.mp3',
+  './assets/audio/rest-08-80b29f.mp3',
+  './assets/audio/rest-09-34c01d.mp3',
+  './assets/audio/rest-10-b750cf.mp3',
+  // เสียงคำชม: จบ
 ];
 
 // เก็บฟอนต์ไว้ด้วย ถ้าโหลดไม่ได้ก็ไม่เป็นไร แอปจะใช้ฟอนต์ของเครื่องแทน
@@ -74,7 +117,7 @@ async function networkFirst(request) {
   }
 }
 
-// ฟอนต์ไม่ค่อยเปลี่ยน: ใช้แคชก่อน
+// ฟอนต์และไฟล์เสียงไม่ค่อยเปลี่ยน: ใช้แคชก่อน จะได้เล่นได้ทันที
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE_NAME);
   const saved = await cache.match(request.url);
@@ -87,7 +130,9 @@ async function cacheFirst(request) {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin === self.location.origin) {
+  if (url.origin === self.location.origin && url.pathname.includes('/assets/audio/')) {
+    event.respondWith(cacheFirst(event.request));
+  } else if (url.origin === self.location.origin) {
     event.respondWith(networkFirst(event.request));
   } else if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(cacheFirst(event.request));

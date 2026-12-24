@@ -134,7 +134,14 @@ function makeReplayButton(text) {
   button.disabled = !soundOn;
   button.title = soundOn ? 'ฟังอีกครั้ง' : 'เปิดเสียงที่ปุ่มลำโพงก่อนนะ';
   button.setAttribute('aria-label', button.title);
-  button.addEventListener('click', () => speakText(text));
+  button.addEventListener('click', async () => {
+    speakText(text);
+    // ไม่มีเสียงไทยในเครื่อง ให้บอกผู้ใช้ ไม่เงียบไปเฉย ๆ
+    if (!pickBestThaiVoice(await loadVoices(), true)) {
+      button.after(makeElement('p', 'เครื่องนี้ไม่มีเสียงอ่านภาษาไทยในเครื่องนะ'));
+      button.remove();
+    }
+  });
   return button;
 }
 
@@ -308,7 +315,7 @@ document.getElementById('win-form').addEventListener('submit', (event) => {
     buzz();
     const message = randomMessage(win.category);
     showToast(message);
-    speakText(message);
+    speakCheer(message);
   }, LANDING_TIME);
 });
 

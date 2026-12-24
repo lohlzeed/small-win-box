@@ -6,6 +6,10 @@ let speechTimer = null;
 let speechPrimed = false;
 const CHEER_LENGTH = 1600;  // โน้ตสุดท้ายเริ่มที่ 0.9 วินาที ยาว 0.7 วินาที
 const SPEECH_PAUSE = 500;   // เว้นจังหวะก่อนเริ่มพูด
+const PHRASE_PAUSE = 280;   // พักหายใจระหว่างวรรค
+const AUDIO_WAIT = 3000;    // รอไฟล์เสียงนานสุด ก่อนเปลี่ยนไปใช้เสียงของเบราว์เซอร์
+let voiceSource = null;     // ไฟล์เสียงคำชมที่กำลังเล่น
+let currentSpeech = null;   // เก็บอ้างอิงไว้ ไม่ให้ onend หายระหว่างพูด
 
 // ค่าเริ่มต้นคือเปิดเสียง จะปิดเมื่อผู้ใช้เคยเลือกปิดไว้เท่านั้น
 let soundOn = true;
@@ -98,10 +102,12 @@ function loadVoices() {
   return voicesPromise;
 }
 
-// เลือกเสียงไทยที่ดีที่สุด ถ้าไม่มีเสียงไทยเลยใช้เสียงหลักของเครื่อง
-function pickBestThaiVoice(voices) {
-  // ตอนออฟไลน์ เสียงที่ต้องใช้เน็ตจะพูดไม่ออก จึงตัดออกก่อน
-  const usable = navigator.onLine ? voices : voices.filter((voice) => voice.localService);
+// เลือกเสียงไทยที่ดีที่สุด
+// localOnly: เฉพาะเสียงไทยในเครื่อง ไม่มีก็ไม่คืนค่าใด (ห้ามส่งข้อความออกนอกเครื่อง)
+function pickBestThaiVoice(voices, localOnly) {
+  // ตอนออฟไลน์ เสียงที่ต้องใช้เน็ตจะพูดไม่ออก จึงตัดออกด้วย
+  const needLocal = localOnly || !navigator.onLine;
+  const usable = needLocal ? voices.filter((voice) => voice.localService === true) : voices;
   const rank = (voice) => {
     const index = BEST_VOICE_WORDS.findIndex((word) => voice.name.toLowerCase().includes(word));
     return index === -1 ? BEST_VOICE_WORDS.length : index;
@@ -109,13 +115,22 @@ function pickBestThaiVoice(voices) {
   const thai = usable
     .filter((voice) => voice.lang.toLowerCase().startsWith('th'))
     .sort((a, b) => rank(a) - rank(b));
-  return thai[0] || usable.find((voice) => voice.default);
+  if (thai[0] || localOnly) return thai[0];
+  return usable.find((voice) => voice.default);
 }
 
-// หยุดทั้งเสียงที่กำลังพูด และเสียงที่รอพูดอยู่
+// หยุดทั้งไฟล์เสียง เสียงที่กำลังพูด และเสียงที่รอพูดอยู่
 function stopSpeaking() {
   speechRequest += 1;
   clearTimeout(speechTimer);
+  if (voiceSource) {
+    try {
+      voiceSource.stop();
+    } catch (error) {
+      // เล่นจบไปแล้ว
+    }
+    voiceSource = null;
+  }
   if (!canSpeak()) return;
   try {
     window.speechSynthesis.cancel();
@@ -124,32 +139,106 @@ function stopSpeaking() {
   }
 }
 
+// แบ่งข้อความเป็นวรรคตามช่องว่างและเครื่องหมายวรรคตอน วรรคสั้นมากจะรวมกับวรรคก่อนหน้า
+function splitPhrases(text) {
+  const parts = text
+    .replace(/\s+ๆ/g, 'ๆ') // ไม้ยมกต้องติดกับคำหน้า
+    .split(/(?:\s|[!?…;]|[.,](?!\d))+/)
+    .filter(Boolean);
+  return parts.reduce((phrases, part) => {
+    const last = phrases.length - 1;
+    if (last >= 0 && (part.length < 6 || phrases[last].length < 6)) phrases[last] += ` ${part}`;
+    else phrases.push(part);
+    return phrases;
+  }, []);
+}
+
+// จังหวะแต่ละวรรค: เปิดสดใสนิด กลางนุ่ม ท้ายช้าลงและเสียงอ่อนลง
+function phraseStyle(index, total) {
+  if (total > 1 && index === 0) return { rate: 0.92, pitch: 1.05 };
+  if (total > 1 && index === total - 1) return { rate: 0.88, pitch: 1.02 };
+  return { rate: 0.9, pitch: 1.03 };
+}
+
+// พูดด้วยเสียงของเบราว์เซอร์ทีละวรรค
+async function speakPhrases(text, localOnly, request) {
+  if (!canSpeak()) return;
+  try {
+    const voices = await loadVoices();
+    if (request !== speechRequest) return; // ถูกหยุดหรือมีข้อความใหม่ระหว่างรอ
+    const voice = pickBestThaiVoice(voices, localOnly);
+    if (localOnly && !voice) return;
+    const phrases = splitPhrases(text);
+    const sayNext = (index) => {
+      if (request !== speechRequest || index >= phrases.length) return;
+      const speech = new SpeechSynthesisUtterance(phrases[index]);
+      if (voice) {
+        speech.voice = voice;
+        speech.lang = voice.lang;
+      }
+      Object.assign(speech, phraseStyle(index, phrases.length));
+      speech.onend = () => {
+        if (request !== speechRequest) return;
+        speechTimer = setTimeout(() => sayNext(index + 1), PHRASE_PAUSE);
+      };
+      currentSpeech = speech;
+      window.speechSynthesis.speak(speech);
+    };
+    window.speechSynthesis.cancel();
+    sayNext(0);
+  } catch (error) {
+    // พูดไม่ได้ก็ไม่เป็นไร แอปต้องทำงานต่อได้
+  }
+}
+
+// อ่านข้อความที่ผู้ใช้เขียนเอง: ใช้เสียงไทยในเครื่องเท่านั้น
 function speakText(text) {
   stopSpeaking(); // กันเสียงพูดซ้อนกัน
   if (!soundOn || !canSpeak()) return;
   primeSpeech();
   const request = speechRequest;
-  // ถ้ากระดิ่งยังดังอยู่ รอให้จบก่อนแล้วเว้นจังหวะนิดหนึ่ง
-  const bells = cheerEndsAt - Date.now();
-  const wait = bells > 0 ? bells + SPEECH_PAUSE : 100;
-  speechTimer = setTimeout(async () => {
-    try {
-      const voices = await loadVoices();
-      if (request !== speechRequest) return; // ถูกหยุดหรือมีข้อความใหม่ระหว่างรอ
-      const speech = new SpeechSynthesisUtterance(text);
-      const voice = pickBestThaiVoice(voices);
-      if (voice) {
-        speech.voice = voice;
-        speech.lang = voice.lang;
-      }
-      speech.rate = 0.93; // ช้าลงนิด ฟังนุ่มนวล
-      speech.pitch = 1.03;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(speech);
-    } catch (error) {
-      // พูดไม่ได้ก็ไม่เป็นไร แอปต้องทำงานต่อได้
-    }
-  }, wait);
+  speechTimer = setTimeout(() => speakPhrases(text, true, request), 100);
+}
+
+// โหลดและถอดรหัสไฟล์เสียง
+async function loadCheerAudio(context, url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AUDIO_WAIT);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`โหลดเสียงไม่ได้ ${response.status}`);
+    return await context.decodeAudioData(await response.arrayBuffer());
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// พูดคำชมหลังกระดิ่งจบ: เล่นไฟล์ MP3 ถ้าเล่นไม่ได้ค่อยใช้เสียงของเบราว์เซอร์
+// เล่นผ่าน AudioContext ที่เปิดไว้ตอนกดปุ่มแล้ว มือถือจึงไม่บล็อก
+async function speakCheer(message) {
+  stopSpeaking();
+  if (!soundOn) return;
+  const request = speechRequest;
+  const startAt = Math.max(Date.now(), cheerEndsAt + SPEECH_PAUSE);
+  const later = (action) => {
+    speechTimer = setTimeout(action, Math.max(0, startAt - Date.now()));
+  };
+  try {
+    const context = audioContext;
+    const url = CHEER_AUDIO[message];
+    if (!context || context.state !== 'running' || !url) throw new Error('ไม่มีไฟล์เสียงให้เล่น');
+    const buffer = await loadCheerAudio(context, url);
+    if (request !== speechRequest) return;
+    later(() => {
+      voiceSource = context.createBufferSource();
+      voiceSource.buffer = buffer;
+      voiceSource.connect(context.destination);
+      voiceSource.start();
+    });
+  } catch (error) {
+    if (request !== speechRequest) return;
+    later(() => speakPhrases(message, false, request));
+  }
 }
 
 // เริ่มโหลดรายชื่อเสียงตั้งแต่เปิดแอป
