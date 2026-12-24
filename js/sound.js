@@ -46,14 +46,19 @@ function scheduleCheer(context, now) {
 }
 
 // ต้องเรียกตอนผู้ใช้กดปุ่ม เบราว์เซอร์จึงจะยอมให้เล่นเสียง
+function openAudioContext() {
+  const AudioClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioClass) return null;
+  audioContext = audioContext || new AudioClass();
+  if (audioContext.state !== 'running') audioContext.resume().catch(() => {});
+  return audioContext;
+}
+
 function playCheer() {
   if (!soundOn) return;
   primeSpeech();
   try {
-    const AudioClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioClass) return;
-    audioContext = audioContext || new AudioClass();
-    if (audioContext.state !== 'running') audioContext.resume();
+    if (!openAudioContext()) return;
     scheduleCheer(audioContext, audioContext.currentTime);
     cheerEndsAt = Date.now() + CHEER_LENGTH;
   } catch (error) {
@@ -223,8 +228,14 @@ async function speakCheer(message) {
   const later = (action) => {
     speechTimer = setTimeout(action, Math.max(0, startAt - Date.now()));
   };
+  primeSpeech();
   try {
-    const context = audioContext;
+    // เปิดระบบเสียงทันทีขณะกดปุ่ม (กรณีไม่มีกระดิ่งมาก่อน) แล้วรอให้พร้อมไม่เกินครึ่งวินาที
+    const context = openAudioContext();
+    if (context && context.state !== 'running') {
+      await Promise.race([context.resume(), new Promise((resolve) => setTimeout(resolve, 500))]);
+      if (request !== speechRequest) return;
+    }
     const url = CHEER_AUDIO[message];
     if (!context || context.state !== 'running' || !url) throw new Error('ไม่มีไฟล์เสียงให้เล่น');
     const buffer = await loadCheerAudio(context, url);

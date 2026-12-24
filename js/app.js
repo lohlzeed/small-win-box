@@ -24,6 +24,7 @@ function showPage(name) {
   });
   if (name === 'jar') refreshJar();
   if (name === 'summary') renderSummary();
+  showStorageNotice();
   window.scrollTo(0, 0);
 }
 
@@ -168,6 +169,14 @@ function pickRandomStar() {
   const win = choices[Math.floor(Math.random() * choices.length)];
   pickedStarId = win.id;
 
+  const buttons = [makeButton('เก็บกลับลงโหล 💛', closeModal)];
+  if (wins.length > 1) buttons.unshift(makeButton('✨ หยิบอีกดวง', pickRandomStar));
+  openModal('ดาวใจฟูของเรา', [makeStarCard(win)], buttons);
+  speakText(win.text); // อ่านดาวที่สุ่มได้ให้ฟัง
+}
+
+// การ์ดแสดงดาว 1 ดวง
+function makeStarCard(win) {
   const category = CATEGORIES[win.category];
   const card = document.createElement('div');
   card.className = 'star-card';
@@ -177,11 +186,66 @@ function pickRandomStar() {
   const text = makeElement('blockquote', `“${win.text}”`);
   card.append(icon, text, makeElement('p', `${category.name} · ${thaiDate(win.date)}`));
   if (canSpeak()) card.append(makeReplayButton(win.text));
+  return card;
+}
 
-  const buttons = [makeButton('เก็บกลับลงโหล 💛', closeModal)];
-  if (wins.length > 1) buttons.unshift(makeButton('✨ หยิบอีกดวง', pickRandomStar));
-  openModal('ดาวใจฟูของเรา', [card], buttons);
-  speakText(win.text); // อ่านดาวที่สุ่มได้ให้ฟัง
+// ---------- โหมด "วันนี้เหนื่อยมาก" ----------
+// เลือกเฉพาะประโยคปลอบใจจากหมวดพักผ่อน (ลำดับใน messages.js) ไม่เอาประโยคแนวชมว่าทำได้เยอะ
+const COMFORT_MESSAGES = [0, 1, 2, 4, 8, 9].map((index) => CATEGORIES.rest.messages[index]);
+let lastComfort = '';
+
+function openTiredDay() {
+  const choices = COMFORT_MESSAGES.filter((m) => m !== lastComfort);
+  lastComfort = choices[Math.floor(Math.random() * choices.length)];
+  const message = makeElement('p', lastComfort);
+  message.className = 'comfort';
+
+  const wins = loadWins();
+  const contents = [message];
+  if (wins.length) {
+    const win = wins[Math.floor(Math.random() * wins.length)];
+    contents.push(makeElement('p', 'ดาวดวงนี้เราเคยเก็บไว้เอง'), makeStarCard(win));
+  } else {
+    contents.push(makeElement('p', 'ยังไม่มีดาวก็ไม่เป็นไรเลยนะ แค่ผ่านวันนี้มาได้ก็พอแล้ว'));
+  }
+  const help = document.createElement('p');
+  help.className = 'help-line';
+  const link = makeElement('a', 'โทร 1323');
+  link.href = 'tel:1323';
+  help.append('ถ้าอยากมีคนรับฟัง สายด่วนสุขภาพจิตอยู่ตรงนี้นะ ', link);
+  contents.push(help);
+
+  openModal('เหนื่อยก็พักได้นะ 💛', contents, [makeButton('ขอบคุณนะ', closeModal)]);
+  document.querySelector('.modal-box').scrollTop = 0; // ให้เห็นข้อความปลอบใจก่อน
+  speakCheer(lastComfort); // เล่นเสียงเมื่อเปิดเสียงอยู่
+}
+
+// ---------- แจ้งเมื่อพบข้อมูลที่อ่านไม่ออก ----------
+let storageNoticeShown = false;
+
+function showStorageNotice() {
+  if (storageNoticeShown) return;
+  loadWins();
+  if (!corruptData) return;
+  storageNoticeShown = true;
+  const { raw, saved } = corruptData;
+  const download = makeButton('⬇️ ดาวน์โหลดข้อมูลเดิม', () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([raw], { type: 'text/plain' }));
+    link.download = `small-win-recovery-${toDateText(new Date())}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  openModal(
+    'มีดาวบางส่วนเปิดไม่ได้ 💛',
+    [makeElement('p', saved
+      ? 'ไม่ต้องตกใจนะ เราเก็บสำเนาข้อมูลเดิมไว้ในเครื่องแล้ว ใช้แอปต่อได้ตามปกติ'
+      : 'เรายังสำรองข้อมูลเดิมไม่ได้ จึงพักการบันทึกไว้ก่อน ดาวเดิมจะได้ไม่ถูกเขียนทับ'),
+    makeElement('p', 'ดาวน์โหลดเก็บไว้ แล้วให้ผู้ใหญ่ช่วยดูได้นะ')],
+    [download, makeButton('ตกลง', closeModal)]
+  );
 }
 
 // ---------- ข้อความชม (Toast) ----------
@@ -331,6 +395,7 @@ document.getElementById('jar-current').addEventListener('click', () => {
   refreshJar();
 });
 document.getElementById('random-star').addEventListener('click', pickRandomStar);
+document.getElementById('tired-day').addEventListener('click', openTiredDay);
 document.getElementById('toast').addEventListener('click', () => {
   stopSpeaking();
   hideToast();

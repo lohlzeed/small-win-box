@@ -268,6 +268,11 @@ blockquote { text-align: center; font-size: 1.1rem; overflow-wrap: anywhere; }
 }
 .replay-btn:disabled { opacity: 0.4; }
 
+/* โหมดวันนี้เหนื่อยมาก */
+.comfort { font-size: 1.15rem; font-weight: 600; line-height: 1.7; }
+.modal-box .help-line { margin-top: 14px; font-size: 0.85rem; color: var(--soft-brown); }
+.help-line a { display: block; width: fit-content; margin: 0 auto; min-height: 44px; line-height: 44px; padding: 0 6px; text-decoration: underline; }
+
 /* ---------- เมนูด้านล่าง ---------- */
 .bottom-nav {
   position: fixed;

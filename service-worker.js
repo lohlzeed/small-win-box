@@ -1,7 +1,9 @@
 // Service Worker: เก็บไฟล์แอปไว้ในเครื่อง เพื่อให้เปิดได้แม้ไม่มีอินเทอร์เน็ต
 // ถ้าเพิ่มไฟล์ใหม่ ให้ใส่ชื่อใน APP_FILES และเปลี่ยนเลขเวอร์ชันของ CACHE_NAME
+// ไฟล์เสียงแยกแคชไว้ ชื่อไฟล์เปลี่ยนตามเนื้อหา จึงไม่ต้องเปลี่ยนเลข AUDIO_CACHE เมื่ออัปเดตแอป
 const CACHE_PREFIX = 'small-win-';
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
+const CACHE_NAME = `${CACHE_PREFIX}v7`;
+const AUDIO_CACHE = `${CACHE_PREFIX}audio-v1`;
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&display=swap';
 
 const APP_FILES = [
@@ -21,7 +23,10 @@ const APP_FILES = [
   './assets/star.svg',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/github-pages-qr.png',
+  './assets/github-pages-qr.png'
+];
+
+const AUDIO_FILES = [
   // เสียงคำชม: เริ่ม
   './assets/audio/study-01-d0cae8.mp3',
   './assets/audio/study-02-034f76.mp3',
@@ -80,12 +85,24 @@ async function cacheFonts(cache) {
   }
 }
 
+// เก็บเฉพาะไฟล์เสียงที่ยังไม่มี ถ้ามีในแคชเก่าอยู่แล้วก็คัดลอกมา ไม่ต้องโหลดใหม่
+async function cacheAudio() {
+  const cache = await caches.open(AUDIO_CACHE);
+  await Promise.all(AUDIO_FILES.map(async (file) => {
+    if (await cache.match(file)) return;
+    const old = await caches.match(file);
+    if (old) await cache.put(file, old);
+    else await cache.add(new Request(file, { cache: 'reload' }));
+  }));
+}
+
 // ติดตั้ง: ดาวน์โหลดไฟล์ทั้งหมดมาเก็บไว้
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.addAll(APP_FILES.map((file) => new Request(file, { cache: 'reload' })));
     await cacheFonts(cache);
+    await cacheAudio();
     await self.skipWaiting();
   })());
 });
@@ -95,8 +112,13 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(names
-      .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+      .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME && name !== AUDIO_CACHE)
       .map((name) => caches.delete(name)));
+    // ลบไฟล์เสียงที่ไม่ใช้แล้ว
+    const audio = await caches.open(AUDIO_CACHE);
+    const wanted = new Set(AUDIO_FILES.map((file) => new URL(file, self.location).href));
+    const saved = await audio.keys();
+    await Promise.all(saved.filter((r) => !wanted.has(r.url)).map((r) => audio.delete(r)));
     await self.clients.claim();
   })());
 });
@@ -118,8 +140,8 @@ async function networkFirst(request) {
 }
 
 // ฟอนต์และไฟล์เสียงไม่ค่อยเปลี่ยน: ใช้แคชก่อน จะได้เล่นได้ทันที
-async function cacheFirst(request) {
-  const cache = await caches.open(CACHE_NAME);
+async function cacheFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
   const saved = await cache.match(request.url);
   if (saved) return saved;
   const response = await fetch(request);
@@ -131,10 +153,10 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin === self.location.origin && url.pathname.includes('/assets/audio/')) {
-    event.respondWith(cacheFirst(event.request));
+    event.respondWith(cacheFirst(event.request, AUDIO_CACHE));
   } else if (url.origin === self.location.origin) {
     event.respondWith(networkFirst(event.request));
   } else if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    event.respondWith(cacheFirst(event.request));
+    event.respondWith(cacheFirst(event.request, CACHE_NAME));
   }
 });
