@@ -1,6 +1,11 @@
 // เสียงชื่นชม สร้างสดด้วย Web Audio API ไม่ต้องใช้ไฟล์เสียง
 const SOUND_KEY = 'smallWinBox.sound';
 let audioContext = null;
+let cheerEndsAt = 0;   // เวลาที่เสียงกระดิ่งจบ (มิลลิวินาที) ใช้กันเสียงพูดทับกระดิ่ง
+let speechTimer = null;
+let speechPrimed = false;
+const CHEER_LENGTH = 1600;  // โน้ตสุดท้ายเริ่มที่ 0.9 วินาที ยาว 0.7 วินาที
+const SPEECH_PAUSE = 500;   // เว้นจังหวะก่อนเริ่มพูด
 
 // ค่าเริ่มต้นคือเปิดเสียง จะปิดเมื่อผู้ใช้เคยเลือกปิดไว้เท่านั้น
 let soundOn = true;
@@ -39,16 +44,78 @@ function scheduleCheer(context, now) {
 // ต้องเรียกตอนผู้ใช้กดปุ่ม เบราว์เซอร์จึงจะยอมให้เล่นเสียง
 function playCheer() {
   if (!soundOn) return;
+  primeSpeech();
   try {
     const AudioClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioClass) return;
     audioContext = audioContext || new AudioClass();
     if (audioContext.state !== 'running') audioContext.resume();
     scheduleCheer(audioContext, audioContext.currentTime);
+    cheerEndsAt = Date.now() + CHEER_LENGTH;
   } catch (error) {
     // เล่นเสียงไม่ได้ก็ไม่เป็นไร แอปต้องทำงานต่อได้
   }
 }
+
+// ---------- เสียงพูดให้กำลังใจ (Web Speech API) ----------
+function canSpeak() {
+  return 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+}
+
+// iPhone/iPad ยอมให้พูดก็ต่อเมื่อเคยสั่งพูดตอนกดปุ่มมาก่อน จึงพูดข้อความว่างไว้หนึ่งครั้ง
+function primeSpeech() {
+  if (speechPrimed || !canSpeak()) return;
+  try {
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+    speechPrimed = true;
+  } catch (error) {
+    // พูดไม่ได้ก็ไม่เป็นไร
+  }
+}
+
+// ใช้เสียงภาษาไทยก่อน ถ้าไม่มีใช้เสียงหลักของเครื่อง
+function pickVoice() {
+  const voices = window.speechSynthesis.getVoices();
+  return voices.find((voice) => voice.lang.toLowerCase().startsWith('th'))
+    || voices.find((voice) => voice.default);
+}
+
+// หยุดทั้งเสียงที่กำลังพูด และเสียงที่รอพูดอยู่
+function stopSpeaking() {
+  clearTimeout(speechTimer);
+  if (!canSpeak()) return;
+  try {
+    window.speechSynthesis.cancel();
+  } catch (error) {
+    // หยุดไม่ได้ก็ไม่เป็นไร
+  }
+}
+
+function speakCheer(text) {
+  stopSpeaking(); // กันเสียงพูดซ้อนกัน
+  if (!soundOn || !canSpeak()) return;
+  primeSpeech();
+  // ถ้ากระดิ่งยังดังอยู่ รอให้จบก่อน
+  const wait = Math.max(0, cheerEndsAt - Date.now()) + SPEECH_PAUSE;
+  speechTimer = setTimeout(() => {
+    try {
+      const speech = new SpeechSynthesisUtterance(text);
+      const voice = pickVoice();
+      if (voice) {
+        speech.voice = voice;
+        speech.lang = voice.lang;
+      }
+      speech.rate = 0.93; // ช้าลงนิด ฟังนุ่มนวล
+      speech.pitch = 1.03;
+      window.speechSynthesis.speak(speech);
+    } catch (error) {
+      // พูดไม่ได้ก็ไม่เป็นไร แอปต้องทำงานต่อได้
+    }
+  }, wait);
+}
+
+// บางเบราว์เซอร์โหลดรายชื่อเสียงช้า ขอไว้ตั้งแต่เปิดแอป
+if (canSpeak()) window.speechSynthesis.getVoices();
 
 // สั่นเบา ๆ 30 มิลลิวินาที เฉพาะเครื่องที่รองรับ และเมื่อเปิดเสียงอยู่
 function buzz() {
@@ -71,9 +138,13 @@ soundButton.addEventListener('click', () => {
   } catch (error) {
     // บันทึกไม่ได้ก็ยังเปิดปิดเสียงได้ในรอบนี้
   }
-  if (!soundOn && audioContext) {
-    audioContext.close(); // หยุดเสียงที่ตั้งเวลาไว้ทันที
-    audioContext = null;
+  if (!soundOn) {
+    stopSpeaking();
+    cheerEndsAt = 0;
+    if (audioContext) {
+      audioContext.close(); // หยุดเสียงที่ตั้งเวลาไว้ทันที
+      audioContext = null;
+    }
   }
   showSoundState();
 });

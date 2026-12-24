@@ -13,6 +13,7 @@ const modal = document.getElementById('modal');
 // ---------- สลับหน้า: ซ่อนทุกหน้า แล้วแสดงหน้าที่เลือก ----------
 function showPage(name) {
   clearTimeout(messageTimer);
+  stopSpeaking();
   hideToast();
   document.querySelectorAll('.page').forEach((page) => {
     page.hidden = page.id !== `page-${name}`;
@@ -63,6 +64,7 @@ function openModal(title, contents, buttons) {
 }
 
 function closeModal() {
+  stopSpeaking();
   modal.hidden = true;
 }
 
@@ -159,6 +161,7 @@ function pickRandomStar() {
   const buttons = [makeButton('เก็บกลับลงโหล 💛', closeModal)];
   if (wins.length > 1) buttons.unshift(makeButton('✨ หยิบอีกดวง', pickRandomStar));
   openModal('ดาวใจฟูของเรา', [card], buttons);
+  speakCheer(win.text); // อ่านดาวที่สุ่มได้ให้ฟัง
 }
 
 // ---------- ข้อความชม (Toast) ----------
@@ -290,7 +293,9 @@ document.getElementById('win-form').addEventListener('submit', (event) => {
   // พอดาวถึงก้นโหล ให้สั่นเบา ๆ และแสดงคำชม
   messageTimer = setTimeout(() => {
     buzz();
-    showToast(randomMessage(win.category));
+    const message = randomMessage(win.category);
+    showToast(message);
+    speakCheer(message);
   }, LANDING_TIME);
 });
 
@@ -306,7 +311,10 @@ document.getElementById('jar-current').addEventListener('click', () => {
   refreshJar();
 });
 document.getElementById('random-star').addEventListener('click', pickRandomStar);
-document.getElementById('toast').addEventListener('click', hideToast);
+document.getElementById('toast').addEventListener('click', () => {
+  stopSpeaking();
+  hideToast();
+});
 document.getElementById('memory-again').addEventListener('click', showMemory);
 document.getElementById('help-open').addEventListener('click', openHelp);
 document.getElementById('share-button').addEventListener('click', openShare);
