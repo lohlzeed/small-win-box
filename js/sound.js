@@ -73,15 +73,48 @@ function primeSpeech() {
   }
 }
 
-// ใช้เสียงภาษาไทยก่อน ถ้าไม่มีใช้เสียงหลักของเครื่อง
-function pickVoice() {
-  const voices = window.speechSynthesis.getVoices();
-  return voices.find((voice) => voice.lang.toLowerCase().startsWith('th'))
-    || voices.find((voice) => voice.default);
+// คำในชื่อเสียงที่มักฟังเป็นธรรมชาติกว่า เรียงจากที่อยากได้ที่สุด
+const BEST_VOICE_WORDS = ['natural', 'neural', 'premwadee', 'niwat', 'google', 'enhanced'];
+const VOICE_WAIT = 1500; // รอรายชื่อเสียงนานสุด (มิลลิวินาที)
+let voicesPromise = null;
+let speechRequest = 0;   // เลขคำขอล่าสุด คำขอเก่าที่ถูกหยุดแล้วจะไม่พูด
+
+// Chrome บางครั้งโหลดรายชื่อเสียงช้า ต้องรออีเวนต์ voiceschanged
+function loadVoices() {
+  const synth = window.speechSynthesis;
+  if (synth.getVoices().length) return Promise.resolve(synth.getVoices());
+  if (!voicesPromise) {
+    voicesPromise = new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        if (synth.removeEventListener) synth.removeEventListener('voiceschanged', done);
+        voicesPromise = null; // ถ้ายังว่าง ครั้งหน้าจะลองรอใหม่
+        resolve(synth.getVoices());
+      };
+      const timer = setTimeout(done, VOICE_WAIT);
+      if (synth.addEventListener) synth.addEventListener('voiceschanged', done);
+    });
+  }
+  return voicesPromise;
+}
+
+// เลือกเสียงไทยที่ดีที่สุด ถ้าไม่มีเสียงไทยเลยใช้เสียงหลักของเครื่อง
+function pickBestThaiVoice(voices) {
+  // ตอนออฟไลน์ เสียงที่ต้องใช้เน็ตจะพูดไม่ออก จึงตัดออกก่อน
+  const usable = navigator.onLine ? voices : voices.filter((voice) => voice.localService);
+  const rank = (voice) => {
+    const index = BEST_VOICE_WORDS.findIndex((word) => voice.name.toLowerCase().includes(word));
+    return index === -1 ? BEST_VOICE_WORDS.length : index;
+  };
+  const thai = usable
+    .filter((voice) => voice.lang.toLowerCase().startsWith('th'))
+    .sort((a, b) => rank(a) - rank(b));
+  return thai[0] || usable.find((voice) => voice.default);
 }
 
 // หยุดทั้งเสียงที่กำลังพูด และเสียงที่รอพูดอยู่
 function stopSpeaking() {
+  speechRequest += 1;
   clearTimeout(speechTimer);
   if (!canSpeak()) return;
   try {
@@ -91,22 +124,27 @@ function stopSpeaking() {
   }
 }
 
-function speakCheer(text) {
+function speakText(text) {
   stopSpeaking(); // กันเสียงพูดซ้อนกัน
   if (!soundOn || !canSpeak()) return;
   primeSpeech();
-  // ถ้ากระดิ่งยังดังอยู่ รอให้จบก่อน
-  const wait = Math.max(0, cheerEndsAt - Date.now()) + SPEECH_PAUSE;
-  speechTimer = setTimeout(() => {
+  const request = speechRequest;
+  // ถ้ากระดิ่งยังดังอยู่ รอให้จบก่อนแล้วเว้นจังหวะนิดหนึ่ง
+  const bells = cheerEndsAt - Date.now();
+  const wait = bells > 0 ? bells + SPEECH_PAUSE : 100;
+  speechTimer = setTimeout(async () => {
     try {
+      const voices = await loadVoices();
+      if (request !== speechRequest) return; // ถูกหยุดหรือมีข้อความใหม่ระหว่างรอ
       const speech = new SpeechSynthesisUtterance(text);
-      const voice = pickVoice();
+      const voice = pickBestThaiVoice(voices);
       if (voice) {
         speech.voice = voice;
         speech.lang = voice.lang;
       }
       speech.rate = 0.93; // ช้าลงนิด ฟังนุ่มนวล
       speech.pitch = 1.03;
+      window.speechSynthesis.cancel();
       window.speechSynthesis.speak(speech);
     } catch (error) {
       // พูดไม่ได้ก็ไม่เป็นไร แอปต้องทำงานต่อได้
@@ -114,8 +152,8 @@ function speakCheer(text) {
   }, wait);
 }
 
-// บางเบราว์เซอร์โหลดรายชื่อเสียงช้า ขอไว้ตั้งแต่เปิดแอป
-if (canSpeak()) window.speechSynthesis.getVoices();
+// เริ่มโหลดรายชื่อเสียงตั้งแต่เปิดแอป
+if (canSpeak()) loadVoices();
 
 // สั่นเบา ๆ 30 มิลลิวินาที เฉพาะเครื่องที่รองรับ และเมื่อเปิดเสียงอยู่
 function buzz() {

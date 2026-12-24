@@ -126,6 +126,18 @@ function confirmDelete(win) {
 }
 
 // ---------- สุ่มหยิบดาวมาอ่าน ----------
+// ปุ่มลำโพงเล็กบนการ์ด กดฟังซ้ำได้ (กดไม่ได้ถ้าปิดเสียงอยู่)
+function makeReplayButton(text) {
+  const button = makeElement('button', '🔊');
+  button.type = 'button';
+  button.className = 'replay-btn';
+  button.disabled = !soundOn;
+  button.title = soundOn ? 'ฟังอีกครั้ง' : 'เปิดเสียงที่ปุ่มลำโพงก่อนนะ';
+  button.setAttribute('aria-label', button.title);
+  button.addEventListener('click', () => speakText(text));
+  return button;
+}
+
 function pickRandomStar() {
   const wins = loadWins();
   if (!wins.length) {
@@ -157,11 +169,12 @@ function pickRandomStar() {
   icon.className = 'icon';
   const text = makeElement('blockquote', `“${win.text}”`);
   card.append(icon, text, makeElement('p', `${category.name} · ${thaiDate(win.date)}`));
+  if (canSpeak()) card.append(makeReplayButton(win.text));
 
   const buttons = [makeButton('เก็บกลับลงโหล 💛', closeModal)];
   if (wins.length > 1) buttons.unshift(makeButton('✨ หยิบอีกดวง', pickRandomStar));
   openModal('ดาวใจฟูของเรา', [card], buttons);
-  speakCheer(win.text); // อ่านดาวที่สุ่มได้ให้ฟัง
+  speakText(win.text); // อ่านดาวที่สุ่มได้ให้ฟัง
 }
 
 // ---------- ข้อความชม (Toast) ----------
@@ -295,7 +308,7 @@ document.getElementById('win-form').addEventListener('submit', (event) => {
     buzz();
     const message = randomMessage(win.category);
     showToast(message);
-    speakCheer(message);
+    speakText(message);
   }, LANDING_TIME);
 });
 

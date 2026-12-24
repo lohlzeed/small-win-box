@@ -255,6 +255,18 @@ blockquote { text-align: center; font-size: 1.1rem; overflow-wrap: anywhere; }
 .star-card .icon { display: block; font-size: 2.4rem; }
 .star-card blockquote { margin: 6px 0 10px; font-weight: 600; }
 .star-card p { margin: 0; font-size: 0.85rem; }
+.star-card { position: relative; }
+.replay-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+}
+.replay-btn:disabled { opacity: 0.4; }
 
 /* ---------- เมนูด้านล่าง ---------- */
 .bottom-nav {
